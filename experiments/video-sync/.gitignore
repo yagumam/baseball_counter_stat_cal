@@ -1,0 +1,8 @@
+# 경기 영상·기록은 아이들 개인정보라 저장소에 올리지 않는다 (CLAUDE.md 4.4)
+*.mp4
+*.mov
+*.m4v
+*.wav
+*.csv
+data/
+__pycache__/
