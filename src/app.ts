@@ -98,6 +98,9 @@ import { fielderLine } from './fielder/summary';
 import { monthOf } from './common/calendar';
 import { pendingSync, validSyncUrl } from './common/sheet-sync';
 import { createSheetSync } from './common/sheet-sync-client';
+import { applyProposal, blockedReason } from './common/helper-link';
+import { createHelperLink } from './common/helper-link-client';
+import { HelperLinkActions, proposalBanner, proposalsView } from './common/helper-link-view';
 
 const STORAGE_KEY = 'baseball-counter.games.v3';
 const LEGACY_STORAGE_KEYS = ['baseball-counter.pitcher.games.v2', 'baseball-counter.pitcher.games.v1'];
@@ -179,6 +182,8 @@ interface State {
   reportBusy: ReportFormat | null;
   /** 잠깐 보였다가 저절로 사라지는 알림 (리포트 저장 완료 등) */
   toast: string | null;
+  /** 기록 도우미의 수정 제안을 보고 있는지 */
+  proposalsOpen: boolean;
 }
 
 const DETAIL_MODE_KEY = 'baseball-counter.pitch-detail';
@@ -328,6 +333,7 @@ export function mountApp(root: HTMLElement): void {
     gamePickerOpen: false,
     reportBusy: null,
     toast: null,
+    proposalsOpen: false,
   };
 
   const currentGame = (): Game | undefined => state.games.find((g) => g.id === state.currentGameId);
@@ -346,9 +352,19 @@ export function mountApp(root: HTMLElement): void {
       })
     : null;
 
+  // 기록 도우미 연결: 사용자가 설정에서 주소와 코드를 넣었을 때만 주고받는다.
+  const helperLink = createHelperLink(
+    () => state.games,
+    () => {
+      // 기록 입력 중이거나 글자를 넣는 중에는 다시 그리지 않는다. 새 제안은 다음에 화면이 바뀔 때 보인다.
+      if (state.tab !== 'input' && !state.form && !root.querySelector('input:focus')) render();
+    },
+  );
+
   const persist = (): void => {
     if (!saveGames(STORAGE_KEY, state.games)) state.notice = '기록을 저장하지 못했습니다. 저장 공간을 확인하세요.';
     sheetSync?.schedule();
+    helperLink.schedule();
   };
 
   const replaceGame = (game: Game): void => {
@@ -365,6 +381,7 @@ export function mountApp(root: HTMLElement): void {
   const go = (tab: Tab): void => {
     state.tab = tab;
     state.helpOpen = false;
+    state.proposalsOpen = false;
     state.situationDraft = null;
     state.chooser = null;
     state.sceneDraft = null;
@@ -1123,6 +1140,7 @@ export function mountApp(root: HTMLElement): void {
           if (state.form?.gameId === null && merged.games.length > 0) state.form = null;
           if (state.currentGameId === null) chooseGame(state.games[state.games.length - 1]?.id ?? null);
           sheetSync?.schedule();
+          helperLink.schedule();
           state.notice = saveGames(STORAGE_KEY, state.games)
             ? mergeSummary(merged)
             : '불러온 기록을 저장하지 못했습니다. 저장 공간을 확인하세요. 앱을 닫으면 불러온 기록이 사라집니다.';
@@ -1149,10 +1167,53 @@ export function mountApp(root: HTMLElement): void {
     };
   };
 
+  const helperLinkActions: HelperLinkActions = {
+    connect: (url, code) => {
+      const error = helperLink.connect(url, code);
+      if (error === null) render();
+      return error;
+    },
+    disconnect: () => helperLink.disconnect(),
+    syncNow: () => void helperLink.syncNow(),
+    open: () => {
+      state.proposalsOpen = true;
+      render();
+      window.scrollTo(0, 0);
+    },
+    close: () => {
+      state.proposalsOpen = false;
+      render();
+    },
+    decide: (proposal, decision) => {
+      if (decision === 'accepted') {
+        const blocked = blockedReason(proposal, state.games);
+        const next = blocked === null ? applyProposal(proposal, state.games) : null;
+        // 저장이 안 됐는데 반영했다고 알리지 않도록, 저장한 뒤에만 결과를 보낸다.
+        if (!next || !saveGames(STORAGE_KEY, next)) {
+          state.notice = blocked ?? '기록을 저장하지 못해 반영하지 않았습니다. 저장 공간을 확인하세요.';
+          render();
+          return;
+        }
+        state.games = next;
+        if (state.currentGameId === null) chooseGame(state.games[state.games.length - 1]?.id ?? null);
+        sheetSync?.schedule();
+      }
+      helperLink.decide(proposal.id, decision);
+      if (helperLink.state().proposals.length === 0) state.proposalsOpen = false;
+      showToast(decision === 'accepted' ? '기록에 반영했어요.' : '제안을 거절했어요. 기록은 그대로예요.');
+      render();
+    },
+  };
+
   const renderBody = (game: Game | undefined): HTMLElement => {
     if (state.helpOpen) return manualView(helpActions);
+    if (state.proposalsOpen) return proposalsView(helperLink.state().proposals, { games: state.games, replayOf, summary: childSummary }, helperLinkActions);
     if (state.tab === 'settings') {
-      return settingsView(state.hand, state.orientation, state.childBatterHand, state.teamName, state.games.length > 0, state.lastBackupAt, settingsActions, sheetSyncView());
+      return settingsView(state.hand, state.orientation, state.childBatterHand, state.teamName, state.games.length > 0, state.lastBackupAt, settingsActions, sheetSyncView(), {
+        state: helperLink.state(),
+        busy: helperLink.busy(),
+        actions: helperLinkActions,
+      });
     }
     const shown = resultGame();
     if (state.tab === 'games' && shown && !state.form) {
@@ -1241,6 +1302,7 @@ export function mountApp(root: HTMLElement): void {
     const unbacked = gamesChangedSince(state.games, state.lastBackupAt).length;
     const showBackupBanner =
       shouldShowReminder(state.games, state.lastBackupAt, state.reminderDismissedAt, BACKUP_REMINDER_MIN_GAMES) && state.tab !== 'input' && !state.helpOpen && !state.form;
+    const proposalCount = helperLink.state().proposals.length;
     const children: (Node | null)[] = [
       h('header', { className: 'topbar' }, [
         h('h1', { text: APP_NAME }),
@@ -1255,6 +1317,7 @@ export function mountApp(root: HTMLElement): void {
         }),
       ]),
       showBackupBanner ? backupBanner(unbacked, state.lastBackupAt, settingsActions, dismissReminder) : null,
+      proposalCount > 0 && state.tab !== 'input' && !state.helpOpen && !state.form && !state.proposalsOpen ? proposalBanner(proposalCount, helperLinkActions.open) : null,
       h('main', { className: 'content' }, [renderBody(game)]),
       h(
         'nav',
@@ -1276,6 +1339,9 @@ export function mountApp(root: HTMLElement): void {
               // 기록 입력 화면에는 띠를 못 넣으므로 "경기" 탭에 백업 안 한 경기 수를 붙인다.
               tab === 'games' && unbacked >= BACKUP_REMINDER_MIN_GAMES
                 ? h('span', { className: 'tab-badge', text: String(unbacked), attrs: { 'aria-label': `백업 안 한 경기 ${unbacked}개` } })
+                : null,
+              tab === 'settings' && proposalCount > 0
+                ? h('span', { className: 'tab-badge', text: String(proposalCount), attrs: { 'aria-label': `수정 제안 ${proposalCount}개` } })
                 : null,
             ],
           ),
@@ -1300,5 +1366,13 @@ export function mountApp(root: HTMLElement): void {
   render();
   // 앱을 열 때와 인터넷이 다시 될 때, 못 보낸 기록이 있으면 보낸다.
   sheetSync?.schedule();
-  window.addEventListener('online', () => sheetSync?.schedule());
+  void helperLink.syncNow();
+  window.addEventListener('online', () => {
+    sheetSync?.schedule();
+    helperLink.schedule();
+  });
+  // 다른 앱을 보다가 돌아왔을 때 새 제안이 있는지 본다.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') helperLink.schedule();
+  });
 }

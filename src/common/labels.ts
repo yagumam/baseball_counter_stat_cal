@@ -233,6 +233,17 @@ export const SHEET_SYNC_LABEL = {
   confirmRemove: '네, 지워 주세요',
 } as const;
 
+/** 설정 → 기록 도우미 연결 · 수정 제안 화면 */
+export const HELPER_LINK_LABEL = {
+  title: '기록 도우미 연결',
+  connect: '연결하기',
+  disconnect: '연결 끊기',
+  now: '지금 확인하기',
+  open: '제안 보기',
+  accept: '반영',
+  reject: '거절',
+} as const;
+
 export const IMPORT_LABEL = '백업 파일 불러오기';
 
 /** 한 번 눌러 백업: 휴대폰 공유 창으로 카카오톡·구글 드라이브 등에 보낸다 */
