@@ -8,6 +8,7 @@ import { APP_NAME, BATTER_HAND_LABEL, HAND_LABEL, ORIENTATION_LABEL, PITCH_DETAI
 import { SheetSyncActions, SheetSyncStatus, sheetSyncSection } from './sheet-sync-section';
 import { APP_VERSION } from './version';
 import { Hand, OrientationMode } from './settings';
+import { HelperLinkView, helperLinkSection } from './helper-link-view';
 
 export interface SettingsActions extends DataActions {
   hand: (hand: Hand) => void;
@@ -33,6 +34,7 @@ export function settingsView(
   lastBackupAt: string | null,
   actions: SettingsActions,
   sheetSync: SheetSyncView | null,
+  helperLink: HelperLinkView,
 ): HTMLElement {
   const teamInput = h('input', {
     attrs: {
@@ -108,6 +110,7 @@ export function settingsView(
     h('p', { className: 'help', text: '팀 이름 · 아이 타석 · 화면 방향 · 손 설정은 이 휴대폰에만 저장됩니다. 기록에는 영향이 없습니다.' }),
     dataSection(hasGames, lastBackupAt, actions),
     sheetSync ? sheetSyncSection(sheetSync.status, sheetSync.actions) : null,
+    helperLinkSection(helperLink),
     h('p', { className: 'app-version', text: `${APP_NAME} ${APP_VERSION}` }),
   ]);
 }

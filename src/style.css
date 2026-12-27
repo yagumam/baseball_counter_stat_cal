@@ -3593,3 +3593,64 @@ input[type='file'].visually-hidden {
 .sheet-sync-remove > .secondary:only-child {
   grid-column: 1 / -1;
 }
+
+/* ── 기록 도우미 연결 · 수정 제안 ── */
+.helper-link:not([open]) {
+  display: block;
+}
+
+.helper-link.settings-item > * + * {
+  margin-top: 10px;
+}
+
+.helper-link summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.helper-link-form {
+  display: grid;
+  gap: 8px;
+}
+
+.helper-link-form .form-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.helper-link-form .form-error:empty {
+  display: none;
+}
+
+.proposal-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.proposal-card h3,
+.proposal-card .help,
+.proposal-card .proposal-warning {
+  margin: 0;
+}
+
+.proposal-card ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.proposal-changes {
+  font-weight: 700;
+}
+
+.proposal-warning {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
